@@ -1,0 +1,7 @@
+# This repo is cloned onto Linux hosts. CRLF in install.sh would break its
+# shebang ("bad interpreter"), so normalise everything to LF.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
