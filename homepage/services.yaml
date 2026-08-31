@@ -1,0 +1,87 @@
+# Homepage config for the CPU Info widget.
+#
+# Replace NAS_IP with your host's address. install.sh prints this block with
+# the address already filled in.
+#
+# Also add the group to settings.yaml so it gets a column:
+#
+#   layout:
+#     System:
+#       style: column
+
+- System:
+    - CPU Info:
+        icon: si-truenas
+        href: https://NAS_IP:8443/ui/dashboard
+        description: Per-core usage and temperatures
+        widget:
+          type: iframe
+          name: cpuinfo
+          # ?theme=dark is required, not cosmetic. The panel is transparent so
+          # it blends into the card, and Homepage marks the widget container
+          # `scheme-light` -- without the override the panel picks dark text
+          # and vanishes against a dark card. Use ?theme=light on a light
+          # dashboard.
+          src: http://NAS_IP:8787/?theme=dark
+          classes: h-72
+          referrerPolicy: same-origin
+          allowScrolling: true
+
+# --- Alternative: a compact stat row in Homepage's native styling ------------
+# Use this instead of the iframe if you prefer Homepage's own look. Don't run
+# both; the panel already shows these numbers.
+#
+#     - CPU:
+#         icon: si-truenas
+#         widget:
+#           type: customapi
+#           url: http://NAS_IP:8787/cpu
+#           refreshInterval: 2000
+#           display: block
+#           mappings:
+#             - field: usage
+#               label: Usage
+#               format: percent
+#             - field: temp
+#               label: Hottest
+#               suffix: "°C"
+#             - field: load_1
+#               label: Load 1m
+#               format: float
+#             - field: uptime_seconds
+#               label: Uptime
+#               format: duration
+#
+# --- Everything /cpu exposes ------------------------------------------------
+#
+#   usage              overall utilisation, %
+#   usage_max          busiest single thread
+#   usage_min          idlest single thread
+#   usage_spread       gap between the two
+#   usage_avg_window   mean over the rolling window
+#   usage_peak_window  highest in the rolling window
+#   busiest_core       e.g. "cpu6"
+#   cores_busy         threads at or above BUSY_THRESHOLD
+#   cores_idle         threads below 5%
+#
+#   temp               hottest core (falls back to the package sensor)
+#   temp_min/max/avg   across cores
+#   temp_package       package sensor
+#   hottest_core       e.g. "cpu6"
+#   temp_sensors       how many cores reported a temperature
+#   temp_per_core      false when one sensor is mirrored onto every core
+#                      (common on AMD) -- treat per-core temps as decorative
+#
+#   model / model_full / vendor
+#   cores              physical cores
+#   threads            logical CPUs
+#   smt                hyper-threading / SMT enabled
+#   hybrid             true on Intel P/E parts
+#   p_cores / e_cores  performance and efficiency core counts, null if uniform
+#   p_threads / e_threads
+#
+#   load_1 / load_5 / load_15
+#   load_pct           1-minute load as a share of all threads
+#   uptime_seconds
+#   status             ok | stale | error
+#   core_detail[]      per-thread: id, index, label, type, usage, temp

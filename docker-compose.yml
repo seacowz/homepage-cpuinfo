@@ -1,0 +1,21 @@
+services:
+  cpu-info:
+    # Published image. Override with CPUINFO_IMAGE, or build from source with:
+    #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+    image: ${CPUINFO_IMAGE:-ghcr.io/seacowz/homepage-cpuinfo:latest}
+    container_name: cpu-info
+    restart: unless-stopped
+
+    ports:
+      - "${CPUINFO_PORT:-8787}:8787"
+
+    environment:
+      POLL_INTERVAL: "2"      # seconds between samples (also the averaging window)
+      HISTORY_LEN: "60"       # samples kept for the sparkline
+      BUSY_THRESHOLD: "80"    # a thread at or above this counts as busy
+
+    # /proc and /sys inside a container are already the host's, so there is
+    # nothing to mount and no credential to supply. This process only reads.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
