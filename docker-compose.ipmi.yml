@@ -1,0 +1,9 @@
+# Overlay for server boards whose fans are behind a BMC (Supermicro, Dell,
+# HPE...). install.sh includes this automatically when /dev/ipmi0 exists.
+#
+# The device mount is the ONLY extra privilege needed -- the container still
+# runs read-only with all capabilities dropped.
+services:
+  cpu-info:
+    devices:
+      - /dev/ipmi0:/dev/ipmi0

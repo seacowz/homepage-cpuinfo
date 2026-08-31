@@ -2,6 +2,10 @@ FROM python:3.12-alpine
 
 WORKDIR /app
 
+# ipmitool is only used on server boards that hide fans behind a BMC; it is
+# inert without /dev/ipmi0 mounted in.
+RUN apk add --no-cache ipmitool
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

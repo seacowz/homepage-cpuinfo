@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fan Speeds</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #16181d;
+    --dim: #6b7280;
+    --line: rgba(0, 0, 0, .12);
+    --track: rgba(0, 0, 0, .08);
+    --cool: #38bdf8;
+    --warm: #fbbf24;
+    --hot: #f87171;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e8eaed; --dim: #9aa3af;
+      --line: rgba(255, 255, 255, .14); --track: rgba(255, 255, 255, .10);
+    }
+  }
+  html[data-theme="light"] {
+    --fg: #16181d; --dim: #6b7280;
+    --line: rgba(0,0,0,.12); --track: rgba(0,0,0,.08);
+  }
+  html[data-theme="dark"] {
+    --fg: #e8eaed; --dim: #9aa3af;
+    --line: rgba(255,255,255,.14); --track: rgba(255,255,255,.10);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: transparent;
+    color: var(--fg);
+    font: 13px/1.35 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 10px 12px;
+    -webkit-font-smoothing: antialiased;
+  }
+  #root { display: flex; flex-direction: column; gap: 9px; height: 100%; }
+
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .big { font-size: 27px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big span { font-size: 13px; font-weight: 500; color: var(--dim); margin-left: 2px; }
+  .id { min-width: 0; flex: 1; }
+  .id .title { font-weight: 600; }
+  .id .sub { color: var(--dim); font-size: 11.5px; }
+  .badge {
+    font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--dim);
+  }
+
+  .fans {
+    display: grid; row-gap: 6px; column-gap: 24px;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    border-top: 1px solid var(--line); padding-top: 9px;
+    overflow-y: auto; flex: 1; min-height: 0; align-content: start;
+    scrollbar-width: thin; scrollbar-gutter: stable;
+  }
+  .fans::-webkit-scrollbar { width: 6px; }
+  .fans::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
+
+  .fan { display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 6px; }
+  .fan .n { font-size: 10px; color: var(--dim); white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis; }
+  .fan .bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .fan .bar i { display: block; height: 100%; border-radius: 3px; transition: width .5s ease; }
+  .fan .v { font-size: 10.5px; font-variant-numeric: tabular-nums; min-width: 46px;
+            text-align: right; }
+  .fan.absent { opacity: .45; }
+
+  .note { font-size: 11px; color: var(--dim); }
+  .bad { color: var(--hot); }
+</style>
+</head>
+<body>
+<div id="root"><div class="note">Reading sensors&hellip;</div></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("theme")) document.documentElement.dataset.theme = qs.get("theme");
+
+  // Fans change slowly and IPMI costs ~1s a call, so poll gently.
+  const REFRESH = Math.max(2000, (+qs.get("refresh") || 10) * 1000);
+  const root = document.getElementById("root");
+
+  const COLOR = {
+    ok: "var(--cool)", warning: "var(--warm)",
+    critical: "var(--hot)", absent: "var(--dim)",
+  };
+
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // Without a documented maximum, scale bars against the fastest fan
+  // present so the row stays readable whatever the chassis runs at.
+  function scaleFor(fans) {
+    const top = Math.max(...fans.map(f => f.rpm || 0), 1);
+    return rpm => Math.min(100, Math.max(3, (rpm / (top * 1.15)) * 100));
+  }
+
+  function fanRow(fan, scale) {
+    const absent = fan.rpm == null;
+    const width = absent ? 0 : scale(fan.rpm);
+    const limits = [
+      fan.min_warn ? `warn below ${fan.min_warn}` : null,
+      fan.min_crit ? `critical below ${fan.min_crit}` : null,
+    ].filter(Boolean).join(", ");
+    const title = absent
+      ? `${fan.name} — no fan detected on this header`
+      : `${fan.name} — ${fan.rpm} RPM${limits ? " (" + limits + ")" : ""}`;
+
+    return `<div class="fan${absent ? " absent" : ""}" title="${esc(title)}">
+      <span class="n">${esc(fan.name)}</span>
+      <span class="bar"><i style="width:${width}%;background:${COLOR[fan.status]}"></i></span>
+      <span class="v" style="color:${absent ? "var(--dim)" : COLOR[fan.status]}">
+        ${absent ? "&mdash;" : fan.rpm}</span>
+    </div>`;
+  }
+
+  function render(d) {
+    if (d.status === "error") {
+      root.innerHTML = `<div class="note bad">No fan sensors available on this host.</div>`;
+      return;
+    }
+
+    const present = d.fans.filter(f => f.rpm != null);
+    const scale = scaleFor(present.length ? present : [{ rpm: 1 }]);
+    const headline = d.rpm_max ?? 0;
+
+    // The card gives ~133px here, so keep this to one line.
+    const summary = d.fans_critical
+      ? `<span class="bad">${d.fans_critical} critical</span>`
+      : d.fans_warning
+        ? `<span style="color:var(--warm)">${d.fans_warning} low</span>`
+        : `${d.fan_count} fan${d.fan_count === 1 ? "" : "s"}`;
+
+    root.innerHTML = `
+      <div class="head">
+        <div class="big" style="color:${COLOR[d.health] || "var(--fg)"}">
+          ${headline}<span>RPM</span>
+        </div>
+        <div class="id">
+          <div class="title">Chassis fans</div>
+          <div class="sub">${summary} &middot; ${d.rpm_min ?? "&mdash;"}&ndash;${d.rpm_max ?? "&mdash;"} RPM</div>
+        </div>
+        <span class="badge">${esc(d.source)}</span>
+      </div>
+      <div class="fans">${d.fans.map(f => fanRow(f, scale)).join("")}</div>
+      ${d.status === "stale"
+        ? `<div class="note bad">stale &mdash; last read ${d.age_seconds}s ago</div>` : ""}
+    `;
+  }
+
+  async function tick() {
+    try {
+      render(await (await fetch("fans.json", { cache: "no-store" })).json());
+    } catch {
+      root.innerHTML = `<div class="note bad">exporter unreachable</div>`;
+    }
+  }
+
+  tick();
+  setInterval(tick, REFRESH);
+})();
+</script>
+</body>
+</html>

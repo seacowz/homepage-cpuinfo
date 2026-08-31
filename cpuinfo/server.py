@@ -38,16 +38,24 @@ def build_app(collector: Collector, config: Config) -> web.Application:
             headers=NO_CACHE,
         )
 
-    async def panel(_request: web.Request) -> web.Response:
-        return web.Response(
-            body=(STATIC / "panel.html").read_bytes(),
-            content_type="text/html",
-            headers=NO_CACHE,
-        )
+    async def fans(_request: web.Request) -> web.Response:
+        return web.json_response(collector.fan_snapshot(),
+                                 headers={**CORS, **NO_CACHE})
 
-    app.router.add_get("/", panel)
+    def _page(name: str):
+        async def handler(_request: web.Request) -> web.Response:
+            return web.Response(
+                body=(STATIC / name).read_bytes(),
+                content_type="text/html",
+                headers=NO_CACHE,
+            )
+        return handler
+
+    app.router.add_get("/", _page("panel.html"))
     app.router.add_get("/cpu", cpu)
     app.router.add_get("/cpu.json", cpu)
+    app.router.add_get("/fans", _page("fans.html"))
+    app.router.add_get("/fans.json", fans)
     app.router.add_get("/healthz", healthz)
 
     async def start_collector(app: web.Application) -> None:

@@ -1,7 +1,7 @@
 # CPU Info
 
-A per-core CPU widget for [Homepage](https://gethomepage.dev), built for
-TrueNAS but working on any Linux host.
+Per-core CPU and chassis fan widgets for [Homepage](https://gethomepage.dev),
+built for TrueNAS but working on any Linux host.
 
 ```
  7%   Intel Xeon E3-1240L v5              INTEL
@@ -79,6 +79,8 @@ Nothing is required. To change a default, edit `environment:` in
 | `POLL_INTERVAL` | `2` | Seconds between samples; also the averaging window |
 | `HISTORY_LEN` | `60` | Samples kept for the sparkline (60 × 2s = 2 min) |
 | `BUSY_THRESHOLD` | `80` | A thread at or above this counts toward "busy" |
+| `FAN_INTERVAL` | `10` | Seconds between fan reads |
+| `FAN_SOURCE` | `auto` | `auto`, `hwmon`, `ipmi`, or `off` |
 | `CPUINFO_PORT` | `8787` | Host port |
 
 The panel itself takes query parameters on its URL:
@@ -106,6 +108,16 @@ cat /sys/class/hwmon/hwmon*/name
 
 Utilisation still works without one; the temperature fields just read `—`.
 
+**No fan readings.** Check what your board exposes:
+
+```bash
+ls /sys/class/hwmon/hwmon*/fan*_input 2>/dev/null; ls /dev/ipmi0 2>/dev/null
+```
+
+If neither exists, your board may have a Super I/O chip whose driver is not
+loaded — `modprobe nct6775` (or `it87`) sometimes reveals it. Many consumer
+boards genuinely expose nothing to Linux.
+
 **Check the service directly.** `http://<host>:8787/` is the panel and
 `http://<host>:8787/cpu` is the raw JSON.
 
@@ -117,8 +129,10 @@ A small Python service samples the host and serves it over HTTP:
 
 | Route | Purpose |
 |---|---|
-| `/` | The panel, for Homepage's **iframe** widget |
-| `/cpu` | Flat JSON, for Homepage's **customapi** widget |
+| `/` | CPU panel, for Homepage's **iframe** widget |
+| `/cpu` | CPU JSON, for Homepage's **customapi** widget |
+| `/fans` | Fan panel |
+| `/fans.json` | Fan JSON |
 | `/healthz` | 200 when sampling is live, 503 otherwise |
 
 Utilisation comes from `/proc/stat`, which reports cumulative jiffies — so a
@@ -141,6 +155,29 @@ authoritative on Alder Lake and later. Cores are then labelled `0P`, `1P`,
 `12E`, and the heading breaks the clusters out — `6 P cores / 12 threads` over
 `8 E cores / 8 threads` — because a bare "14 cores" means something different
 when 8 of them are efficiency cores. Verified on an i5-14500T.
+
+### Fan speeds
+
+Fans come from whichever source the host offers, picked automatically:
+
+**hwmon** (`fan*_input`) on boards with a Super I/O chip — free to read, no
+privileges, same as temperatures. Picked first when available.
+
+**IPMI** on server boards that hide fans behind a BMC. This shells out to
+`ipmitool`, which costs about a second a call, so fans sample on their own
+slower interval (`FAN_INTERVAL`, default 10s) in a worker thread rather than
+riding the 2-second CPU loop.
+
+IPMI needs `/dev/ipmi0` mapped into the container. `install.sh` detects this
+and adds `docker-compose.ipmi.yml` automatically. That device mapping is the
+**only** extra privilege — the container still runs read-only with all
+capabilities dropped.
+
+The panel uses each fan's own thresholds rather than a fixed RPM floor,
+because "600 RPM" means different things on different headers. On a
+Supermicro X11SSH-TF, FAN1 warns below 700 while FAN3 and FAN4 warn below
+200 — so 600 RPM is healthy on two of them and a warning on the third.
+Unpopulated headers are shown dimmed rather than as `0 RPM`.
 
 The container needs no mounts and no credentials: `/proc` and `/sys` inside a
 container are already the host's. It runs with a read-only root filesystem, all

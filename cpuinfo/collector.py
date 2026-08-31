@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Config
+from .fans import Fan, FanReader
 from .reader import (
     StaticInfo, TemperatureReader, UsageSampler,
     read_loadavg, read_static, read_uptime,
@@ -66,12 +67,18 @@ class Collector:
         self._history: deque[float] = deque(maxlen=config.history_len)
         self._error: str | None = "starting up"
 
+        self._fan_reader = FanReader(sys, config.fan_source)
+        self._fans: list[Fan] = []
+        self._fans_updated_at: float = 0.0
+
         log.info("%s: %d cores / %d threads", self._static.model,
                  self._static.physical_cores, self._static.threads)
 
     # ---------------------------------------------------------------- runtime
 
     async def run_forever(self) -> None:
+        if self._fan_reader.available:
+            asyncio.create_task(self._fan_loop())
         # The first read only primes the counters; utilisation needs a delta.
         await asyncio.to_thread(self._tick)
         while True:
@@ -83,6 +90,50 @@ class Collector:
             except Exception as exc:
                 self._error = f"{type(exc).__name__}: {exc}"
                 log.error("sample failed: %s", self._error)
+
+    async def _fan_loop(self) -> None:
+        while True:
+            try:
+                # Blocking, and on IPMI it is ~1s, so keep it off the loop.
+                self._fans = await asyncio.to_thread(self._fan_reader.read)
+                self._fans_updated_at = time.time()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("fan sample failed: %s", exc)
+            await asyncio.sleep(self._cfg.fan_interval)
+
+    def fan_snapshot(self) -> dict[str, Any]:
+        fans = [f for f in self._fans if f.present]
+        rpms = [f.rpm for f in fans]
+        worst = "ok"
+        for fan in fans:
+            if fan.status == "critical":
+                worst = "critical"
+                break
+            if fan.status == "warning":
+                worst = "warning"
+
+        age = time.time() - self._fans_updated_at if self._fans_updated_at else None
+        stale = age is None or age > self._cfg.fan_interval * 3 + 5
+
+        return {
+            "status": "error" if not self._fan_reader.available else
+                      ("stale" if stale else "ok"),
+            "source": self._fan_reader.source,
+            "age_seconds": _round(age),
+            "fan_count": len(fans),
+            # Headers with nothing plugged in are reported but not counted.
+            "detected": len(self._fans),
+            "health": worst if fans else "unknown",
+            "rpm_min": min(rpms) if rpms else None,
+            "rpm_max": max(rpms) if rpms else None,
+            "rpm_avg": round(sum(rpms) / len(rpms)) if rpms else None,
+            "fans_ok": sum(1 for f in fans if f.status == "ok"),
+            "fans_warning": sum(1 for f in fans if f.status == "warning"),
+            "fans_critical": sum(1 for f in fans if f.status == "critical"),
+            "fans": [f.as_dict() for f in self._fans],
+        }
 
     def _tick(self) -> None:
         """One sampling pass. Blocking file reads, so run it off the loop."""

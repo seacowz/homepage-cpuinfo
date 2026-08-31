@@ -22,6 +22,8 @@ class Config:
     stale_after: float
     proc_root: str
     sysfs_root: str
+    fan_interval: int
+    fan_source: str
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -41,4 +43,9 @@ class Config:
             # Overridable so odd layouts can be tested off-hardware.
             proc_root=os.environ.get("PROC_ROOT", "/proc"),
             sysfs_root=os.environ.get("SYSFS_ROOT", "/sys"),
+            # IPMI costs about a second a call, so fans get a slower cadence
+            # of their own rather than riding the CPU sampling loop.
+            fan_interval=max(2, _int("FAN_INTERVAL", 10)),
+            # auto | hwmon | ipmi | off
+            fan_source=os.environ.get("FAN_SOURCE", "auto").strip().lower(),
         )

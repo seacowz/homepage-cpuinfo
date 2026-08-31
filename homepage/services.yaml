@@ -27,6 +27,17 @@
           referrerPolicy: same-origin
           allowScrolling: true
 
+    - Fan Speeds:
+        icon: mdi-fan
+        description: Chassis fans
+        widget:
+          type: iframe
+          name: fans
+          src: http://NAS_IP:8787/fans?theme=dark
+          classes: h-40
+          referrerPolicy: same-origin
+          allowScrolling: true
+
 # --- Alternative: a compact stat row in Homepage's native styling ------------
 # Use this instead of the iframe if you prefer Homepage's own look. Don't run
 # both; the panel already shows these numbers.
@@ -85,3 +96,11 @@
 #   uptime_seconds
 #   status             ok | stale | error
 #   core_detail[]      per-thread: id, index, label, type, usage, temp
+#
+# /fans.json exposes:
+#   fan_count / detected     fans reporting / headers seen
+#   health                   ok | warning | critical | unknown
+#   rpm_min / rpm_max / rpm_avg
+#   fans_ok / fans_warning / fans_critical
+#   source                   hwmon | ipmi | none
+#   fans[]                   name, rpm, status, min_warn, min_crit, pwm_percent
