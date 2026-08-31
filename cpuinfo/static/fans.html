@@ -112,8 +112,8 @@
       fan.min_crit ? `critical below ${fan.min_crit}` : null,
     ].filter(Boolean).join(", ");
     const title = absent
-      ? `${fan.name} — no fan detected on this header`
-      : `${fan.name} — ${fan.rpm} RPM${limits ? " (" + limits + ")" : ""}`;
+      ? `${fan.id || fan.name} — no fan detected on this header`
+      : `${fan.id || fan.name} — ${fan.rpm} RPM${limits ? " (" + limits + ")" : ""}`;
 
     return `<div class="fan${absent ? " absent" : ""}" title="${esc(title)}">
       <span class="n">${esc(fan.name)}</span>
@@ -146,7 +146,7 @@
           ${headline}<span>RPM</span>
         </div>
         <div class="id">
-          <div class="title">Chassis fans</div>
+          <div class="title">Fans</div>
           <div class="sub">${summary} &middot; ${d.rpm_min ?? "&mdash;"}&ndash;${d.rpm_max ?? "&mdash;"} RPM</div>
         </div>
         <span class="badge">${esc(d.source)}</span>

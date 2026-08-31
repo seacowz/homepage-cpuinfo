@@ -15,6 +15,8 @@ services:
       BUSY_THRESHOLD: "80"    # a thread at or above this counts as busy
       FAN_INTERVAL: "10"      # seconds between fan reads (IPMI costs ~1s a call)
       FAN_SOURCE: "auto"      # auto | hwmon | ipmi | off
+      # IPMI cannot say what a fan cools, so name them yourself if you know:
+      # FAN_LABELS: "FAN1=CPU,FAN3=Front,FAN4=Rear"
 
     # /proc and /sys inside a container are already the host's, so there is
     # nothing to mount and no credential to supply. This process only reads.

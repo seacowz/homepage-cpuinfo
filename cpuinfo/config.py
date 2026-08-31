@@ -5,6 +5,16 @@ import os
 from dataclasses import dataclass
 
 
+def _labels(name: str) -> dict:
+    """Parse `NAME=Label,NAME2=Label2` into a mapping."""
+    out = {}
+    for pair in os.environ.get(name, "").split(","):
+        key, sep, value = pair.partition("=")
+        if sep and key.strip() and value.strip():
+            out[key.strip()] = value.strip()
+    return out
+
+
 def _int(name: str, default: int) -> int:
     try:
         return int(os.environ.get(name, "").strip())
@@ -24,6 +34,7 @@ class Config:
     sysfs_root: str
     fan_interval: int
     fan_source: str
+    fan_labels: dict
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -48,4 +59,8 @@ class Config:
             fan_interval=max(2, _int("FAN_INTERVAL", 10)),
             # auto | hwmon | ipmi | off
             fan_source=os.environ.get("FAN_SOURCE", "auto").strip().lower(),
+            # IPMI reports every fan as "Fan Device" with no indication of
+            # what it cools, so let the operator name them:
+            #   FAN_LABELS="FAN1=CPU,FAN3=Front,FAN4=Rear"
+            fan_labels=_labels("FAN_LABELS"),
         )

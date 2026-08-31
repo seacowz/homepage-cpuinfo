@@ -103,4 +103,6 @@
 #   rpm_min / rpm_max / rpm_avg
 #   fans_ok / fans_warning / fans_critical
 #   source                   hwmon | ipmi | none
-#   fans[]                   name, rpm, status, min_warn, min_crit, pwm_percent
+#   fans[]                   name, id, rpm, status, min_warn, min_crit,
+#                            pwm_percent  (name honours FAN_LABELS, id is
+#                            always the hardware header name)

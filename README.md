@@ -81,6 +81,7 @@ Nothing is required. To change a default, edit `environment:` in
 | `BUSY_THRESHOLD` | `80` | A thread at or above this counts toward "busy" |
 | `FAN_INTERVAL` | `10` | Seconds between fan reads |
 | `FAN_SOURCE` | `auto` | `auto`, `hwmon`, `ipmi`, or `off` |
+| `FAN_LABELS` | — | Rename headers, e.g. `FAN1=CPU,FAN3=Front` |
 | `CPUINFO_PORT` | `8787` | Host port |
 
 The panel itself takes query parameters on its URL:
@@ -172,6 +173,16 @@ IPMI needs `/dev/ipmi0` mapped into the container. `install.sh` detects this
 and adds `docker-compose.ipmi.yml` automatically. That device mapping is the
 **only** extra privilege — the container still runs read-only with all
 capabilities dropped.
+
+IPMI reports every fan as `Entity ID 29.x (Fan Device)` with no indication of
+what it cools, so the panel shows the hardware header names and does not
+pretend to know which is the CPU fan. If you know your chassis, name them:
+
+```yaml
+FAN_LABELS: "FAN1=CPU,FAN3=Front,FAN4=Rear"
+```
+
+The hardware id stays available as `id` in `/fans.json` either way.
 
 The panel uses each fan's own thresholds rather than a fixed RPM floor,
 because "600 RPM" means different things on different headers. On a

@@ -132,8 +132,15 @@ class Collector:
             "fans_ok": sum(1 for f in fans if f.status == "ok"),
             "fans_warning": sum(1 for f in fans if f.status == "warning"),
             "fans_critical": sum(1 for f in fans if f.status == "critical"),
-            "fans": [f.as_dict() for f in self._fans],
+            "fans": [self._label(f) for f in self._fans],
         }
+
+    def _label(self, fan: Fan) -> dict:
+        """Apply any operator-supplied name, keeping the hardware id."""
+        row = fan.as_dict()
+        row["id"] = fan.name
+        row["name"] = self._cfg.fan_labels.get(fan.name, fan.name)
+        return row
 
     def _tick(self) -> None:
         """One sampling pass. Blocking file reads, so run it off the loop."""
